@@ -1,11 +1,12 @@
 /**
- * Headless smoke test: every page renders without a console error, a watershed can be picked on the
- * map, and a retrospective subset and a hydrography subset both download.
+ * Headless smoke test: every page renders without a console error, a river can be picked on the map,
+ * and the download stays locked while signed out. The downloads themselves need a signed-in account,
+ * which a headless browser does not have, so they are left to a click-through by hand.
  *
  *   npm run dev            # in one terminal
  *   node tests/smoke.mjs   # in another
  *
- * Downloads land in tests/out/. Nothing here is a unit test — it is the click-through, automated.
+ * Screenshots land in tests/out/. Nothing here is a unit test — it is the click-through, automated.
  */
 import {chromium} from "playwright";
 import {mkdirSync} from "node:fs";
@@ -42,17 +43,11 @@ async function pickOnMap(route, {center = [-61.5, -3.0], zoom = 6, mode = null} 
   return "0";
 }
 
-async function agree() {
-  await page.check('input[name="agree-usage"]');
-  await page.check('input[name="ack-license"]');
-}
-
-async function download(label) {
-  const wait = page.waitForEvent("download", {timeout: 180_000});
-  await page.click("#btn-download");
-  const file = await wait;
-  await file.saveAs(join(OUT, file.suggestedFilename()));
-  console.log(`${label}: ${file.suggestedFilename()}`);
+/** Signed out, the agreement boxes are disabled, so nothing can be downloaded. */
+async function lockedWhenSignedOut() {
+  if (await page.isDisabled('input[name="agree-usage"]')) return "download locked";
+  errors.push(`unlocked while signed out: ${page.url()}`);
+  return "UNLOCKED";
 }
 
 await page.goto(BASE, {waitUntil: "networkidle"});
@@ -88,13 +83,10 @@ console.log("js example:", (await page.locator('[data-cli="javascript"]').isVisi
 await page.fill('input[name="start"]', "2020-12-01");
 await page.fill('input[name="end"]', "2020-12-31");
 await page.dispatchEvent('input[name="end"]', "input");
-// The boxes are enabled only for a signed-in account, and clear after every download.
-await agree();
-await download("retrospective");
+console.log("signed out:", await lockedWhenSignedOut());
 
 console.log("streams · rivers:", await pickOnMap("datasets/v3/streams/download"));
-await agree();
-await download("hydrography");
+console.log("signed out:", await lockedWhenSignedOut());
 
 await page.goto(`${BASE}datasets/v3/forecast-flood-maps/access`, {waitUntil: "networkidle"});
 await page.waitForTimeout(600);

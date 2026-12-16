@@ -16,7 +16,7 @@ every data url and for the riverIndex arithmetic.
 npm install
 npm run dev        # http://127.0.0.1:5173/rfs-data-store/
 npm run build      # dist/, built with --base=/rfs-data-store/
-npm run smoke      # headless click-through with downloads, needs `npm run dev` running
+npm run smoke      # headless click-through, signed out (no downloads), needs `npm run dev` running
 ```
 
 By default the app reads the v3 bucket, `s3://river-forecast-system-v3`, through the CDN that
