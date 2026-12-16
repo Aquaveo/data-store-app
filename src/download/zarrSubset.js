@@ -17,8 +17,27 @@ import {zipStore} from "./zip.js";
  * any Zarr v3 reader opens it without a codec registry.
  */
 
-const BATCH_ALIGN = 250;
 const OUT_CHUNK_BYTES = 16e6;
+
+/**
+ * The selection's riverIndex runs cut at the array's chunk boundaries along riverId (the outer
+ * chunk, which is the shard when the array is sharded), so a batch never spans two chunks and no
+ * chunk is read twice for one run.
+ */
+function batchesFor(spans, meta) {
+  const axis = Math.max(0, meta?.dimension_names?.indexOf("riverId") ?? 0);
+  const align = meta?.chunk_grid?.configuration?.chunk_shape?.[axis] ?? 250;
+  const out = [];
+  for (const s of spans) {
+    let lo = s.lo;
+    while (lo <= s.hi) {
+      const hi = Math.min(s.hi, (Math.floor(lo / align) + 1) * align - 1);
+      out.push({lo, hi});
+      lo = hi + 1;
+    }
+  }
+  return out;
+}
 
 const joinUrl = (base, path) => `${base.replace(/\/+$/, "")}/${path}`;
 
@@ -111,17 +130,14 @@ export async function subsetZarr({storeUrl, variables, spans, timeRange, derive,
   const [t0, t1] = axis ? timeWindow(axis, timeRange ?? {}) : [0, 0];
   if (axis && t1 <= t0) throw new Error("The time range selects no time steps in this dataset.");
 
-  // ── progress: one tick per river batch per variable, plus the coordinates ──
-  const batches = [];
-  for (const s of spans) {
-    let lo = s.lo;
-    while (lo <= s.hi) {
-      const hi = Math.min(s.hi, (Math.floor(lo / BATCH_ALIGN) + 1) * BATCH_ALIGN - 1);
-      batches.push({lo, hi});
-      lo = hi + 1;
-    }
-  }
-  const totalTicks = batches.length * (variables.length + 1) + 1;
+  // ── batches: each array is read one of its own chunks (or shards) along riverId at a time ──
+  // A batch smaller than the chunk would fetch and decode the whole chunk again for every batch:
+  // the riverId coordinate is one 4.8 million value chunk, and the return periods 250,000 rivers.
+  const riverIdBatches = batchesFor(spans, riverIdMeta);
+  const varBatches = Object.fromEntries(variables.map(v => [v, batchesFor(spans, metas[v])]));
+
+  // ── progress: one tick per batch per array, plus the coordinates ──
+  const totalTicks = riverIdBatches.length + Object.values(varBatches).reduce((n, b) => n + b.length, 0) + 1;
   let ticks = 0;
   const tick = () => onProgress?.(++ticks / totalTicks);
   const check = () => {
@@ -134,7 +150,7 @@ export async function subsetZarr({storeUrl, variables, spans, timeRange, derive,
   const riverIndex = new Int32Array(N);
   {
     let off = 0;
-    for (const b of batches) {
+    for (const b of riverIdBatches) {
       check();
       const {data} = await get(riverIdArr, [slice(b.lo, b.hi + 1)]);
       riverId.set(Int32Array.from(data, Number), off);
@@ -160,7 +176,7 @@ export async function subsetZarr({storeUrl, variables, spans, timeRange, derive,
     const Typed = TYPED[meta.data_type] ?? Float32Array;
     const data = new Typed(outer * N * inner);
     let off = 0;
-    for (const b of batches) {
+    for (const b of varBatches[v]) {
       check();
       const nb = b.hi - b.lo + 1;
       const sel = dims.map(d => (d === "riverId" ? slice(b.lo, b.hi + 1) : d === "time" ? slice(t0, t1) : null));
@@ -262,9 +278,10 @@ function writeZarrZip({arrays, attributes}) {
     const axis = Math.max(0, a.dims.indexOf("riverId"));
     const n = a.shape[axis];
     const perSlice = (a.shape.reduce((x, y) => x * y, 1) / Math.max(1, n)) * a.data.BYTES_PER_ELEMENT;
-    const width = a.dims.includes("riverId")
-      ? Math.max(1, Math.min(n, Math.floor(OUT_CHUNK_BYTES / Math.max(1, perSlice))))
-      : n;
+    // The rivers are spread evenly over as many chunks as the size cap needs, so the padded edge
+    // chunk adds a few rivers rather than up to a whole chunk of fill.
+    const maxWidth = Math.max(1, Math.min(n, Math.floor(OUT_CHUNK_BYTES / Math.max(1, perSlice))));
+    const width = a.dims.includes("riverId") ? Math.ceil(n / Math.ceil(n / maxWidth)) : n;
     const chunkShape = a.shape.map((s, i) => (i === axis ? width : s));
     entries.push({name: `${name}/zarr.json`, data: JSON.stringify(arrayMeta(a, chunkShape), null, 2)});
     const fill = a.dataType.startsWith("float") ? NaN : 0;

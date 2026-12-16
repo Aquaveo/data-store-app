@@ -16,11 +16,16 @@ import {aoiSpans, isDownstreamOf, spanCount, upstreamRange} from "riverforecasts
  * the region its rows are published in.
  */
 export const MODES = [
-  {id: "watershed", label: "Watersheds"},
-  {id: "aoi", label: "Rivers between points"},
-  {id: "reach", label: "Individual rivers"},
-  {id: "region", label: "Regions"},
-  {id: "global", label: "Entire globe"}
+  {id: "watershed", label: "Watersheds",
+    help: "Click a river to take it and everything upstream of it. Click more rivers to add their watersheds, or one again to remove it."},
+  {id: "aoi", label: "Rivers between points",
+    help: "Click the river where the stretch ends, then click rivers upstream of it to leave out everything above them. Clicking a river outside the stretch starts a new one."},
+  {id: "reach", label: "Individual rivers",
+    help: "Click rivers to take only those reaches, without anything upstream. Click one again to remove it."},
+  {id: "region", label: "Regions",
+    help: "Click a river to take every river in its TDX-Hydro region (there are 47)."},
+  {id: "global", label: "Entire globe",
+    help: "Every river in the world, 4.8 million reaches."}
 ];
 
 const num = v => (v == null || v === "" ? null : Number(v));
