@@ -16,20 +16,16 @@ every data url and for the riverIndex arithmetic.
 npm install
 npm run dev        # http://127.0.0.1:5173/rfs-data-store/
 npm run build      # dist/, built with --base=/rfs-data-store/
-npm run smoke      # headless click-through with downloads, needs `npm run dev` running
+npm run smoke      # headless click-through, signed out (no downloads), needs `npm run dev` running
 ```
 
 By default the app reads the v3 bucket, `s3://river-forecast-system-v3`, through the CDN that
-`riverforecastsystem` (0.10.0) defaults to. The bucket does not hold the retrospective or forecast
-Zarr stores yet, so `VITE_RFS_V3_ZARR_BASE` in `.env` points the browser's Zarr reads at the sample
-tree, `https://cdn.apps.geoglows.org/rfs-v3-sample-data`, which is cut on the same riverIndex axis.
-Empty it once those stores are published. To read a local copy of the v3 tree instead, symlink it
+`riverforecastsystem` (0.10.0) defaults to. To read a local copy of the v3 tree instead, symlink it
 and point the app at it:
 
 ```bash
 ln -s /path/to/v3-data ./data
 echo 'VITE_RFS_V3_BASE=data' >> .env.local
-echo 'VITE_RFS_V3_ZARR_BASE=' >> .env.local
 ```
 
 `vite.config.js` serves `./data` by byte range from the dev and preview servers, which is what
@@ -128,14 +124,11 @@ summary says so and the command line section is how to get them.
   [Sample Data Usage Agreement](https://support.dataverse.harvard.edu/sample-data-usage-agreement).
 - **Dates and changelogs are placeholders.** `src/data/sentinel.js` is where each product's
   `sentinel.json` will be read from the bucket; until then the catalog's literals are shown.
-- **The v3 bucket is partly published.** `s3://river-forecast-system-v3` holds the hydrography and
-  the flood maps; the retrospective and forecast stores are read from the sample tree until they
-  land (see `VITE_RFS_V3_ZARR_BASE`).
+- **The v3 bucket is partly published.** `s3://river-forecast-system-v3` holds the hydrography, the
+  flood maps and the retrospective stores; the daily forecasts (`forecasts15/`) are not published
+  yet.
 - **Lakes are not published yet** — the dataset is in the catalog, marked Preview, with the file path
   laid out the way the other region files are.
 - **The JavaScript download example** on each Download tab uses `riverforecastsystem`, the same
   package the app reads through; the flow-duration-curve snippet falls back to zarrita because the
   package has no reader for that store yet.
-- The sample tree has only the hourly and daily retrospective stores, the annual maximums and one
-  synthetic 16-river forecast (2026-07-10), so monthly, yearly, return periods and flow duration
-  curves cannot be downloaded until the bucket has them.

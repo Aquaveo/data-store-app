@@ -2,7 +2,7 @@ import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import {auth} from "../account/auth.js";
 import {useAuth} from "../account/useAuth.js";
 import {AGREEMENT_PARAGRAPHS} from "../data/agreement.js";
-import {MAX_BROWSER_MB, storeReadUrl} from "../data/sources.js";
+import {MAX_BROWSER_MB, storeUrl} from "../data/sources.js";
 import {loadRegionRuns, regionRuns} from "../data/regions.js";
 import {createAoiMap} from "../map/aoiMap.js";
 import {createSelection, MODES} from "../map/selection.js";
@@ -84,7 +84,7 @@ function DownloadForm({dataset: d}) {
   useEffect(() => {
     if (d.kind !== "timeseries") return;
     let live = true;
-    readTimeAxis(storeReadUrl(d)).then(a => {
+    readTimeAxis(storeUrl(d)).then(a => {
       if (!live || !a) return;
       setAxis(a);
       const first = isoDay(a.ms[0]);
@@ -104,7 +104,7 @@ function DownloadForm({dataset: d}) {
     if (d.kind !== "forecast" || !form.date) return;
     let live = true;
     set({available: null});
-    fetch(`${storeReadUrl(d, {date: form.date})}/zarr.json`, {method: "HEAD"})
+    fetch(`${storeUrl(d, {date: form.date})}/zarr.json`, {method: "HEAD"})
       .then(r => live && set({available: r.ok}))
       .catch(() => live && set({available: false}));
     return () => (live = false);
