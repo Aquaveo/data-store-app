@@ -1,6 +1,6 @@
 import * as hp from "hyparquet";
 import {compressors} from "hyparquet-compressors";
-import {geojsonToWkb, parquetWriteBuffer} from "hyparquet-writer";
+import {geojsonToWkb, parquetWriteBuffer, schemaFromColumnData} from "hyparquet-writer";
 
 /**
  * Cut the rows of one region's GeoParquet file that belong to a selection, and write them back out
@@ -17,6 +17,7 @@ import {geojsonToWkb, parquetWriteBuffer} from "hyparquet-writer";
 
 const post = (type, extra) => self.postMessage({type, ...extra});
 
+/** The top-level columns of a parquet schema, each with `subtree`: its own element and its children's. */
 function topLevelColumns(schema) {
   const out = [];
   let pos = 1;
@@ -25,9 +26,17 @@ function topLevelColumns(schema) {
     for (let k = 0; k < (node.num_children ?? 0); k++) consume();
     return node;
   };
-  while (pos < schema.length) out.push(consume());
+  while (pos < schema.length) {
+    const start = pos;
+    const node = consume();
+    out.push({...node, subtree: schema.slice(start, pos)});
+  }
   return out;
 }
+
+/** A struct of plain fields, such as the GeoParquet bbox covering, which the writer can copy as is. */
+const isFlatStruct = el =>
+  el.num_children > 0 && !el.converted_type && !el.logical_type && el.subtree.slice(1).every(c => !c.num_children);
 
 function rowGroupSpan(rg) {
   let lo = Infinity, hi = 0;
@@ -184,12 +193,18 @@ self.onmessage = async (e) => {
     if (Number.isFinite(bbox[0])) gcol.bbox = bbox;
     geo.version = "1.1.0";
 
+    const structs = {};
     const columnData = cols.map((name, i) => {
       if (i === gi) return {name, data: wkb, type: "BYTE_ARRAY"};
       const el = schemaCols[i];
       let data = rows.map(r => r[i]);
-      // Nested non-geometry columns (the confluences' upstream_ids) are written as JSON text: the
-      // writer cannot build a LIST schema from values.
+      // A flat struct (the bbox covering the geo metadata points at) keeps its source schema, so
+      // readers can still filter on bbox.xmin and the rest.
+      if (isFlatStruct(el)) {
+        structs[name] = el.subtree;
+        return {name, data};
+      }
+      // Other nested columns are written as JSON text: the writer cannot build a LIST schema from values.
       if (el.num_children) {
         return {name, data: data.map(v => (v == null ? null : JSON.stringify(v, (_, x) => (typeof x === "bigint" ? Number(x) : x)))), type: "STRING"};
       }
@@ -198,8 +213,13 @@ self.onmessage = async (e) => {
       return {name, data, type};
     });
 
+    // The writer infers flat columns but takes nested ones only from an explicit schema.
+    const flat = schemaFromColumnData({columnData: columnData.filter(c => !structs[c.name])});
+    let fi = 1;
+    const schema = [{...flat[0], num_children: columnData.length}, ...columnData.flatMap(c => structs[c.name] ?? [flat[fi++]])];
     const out = parquetWriteBuffer({
-      columnData,
+      columnData: columnData.map(({name, data}) => ({name, data})),
+      schema,
       kvMetadata: [{key: "geo", value: JSON.stringify(geo)}],
       codec: "SNAPPY",
       rowGroupSize: 10000
