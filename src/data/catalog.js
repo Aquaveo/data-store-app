@@ -31,7 +31,7 @@ export const VERSIONS = [
     title: "RFS v3",
     status: "Current",
     downloadable: true,
-    summary: "The current River Forecast System: 4.9 million reaches on TDX-Hydro, an hourly retrospective simulation, and 15-day ensemble forecasts issued daily.",
+    summary: "The current River Forecast System: 4.8 million reaches on TDX-Hydro, an hourly retrospective simulation, and 15-day ensemble forecasts issued daily.",
     years: "2026 – present"
   },
   {
@@ -141,35 +141,36 @@ const retro = (id, title, summary, extra) => ({
 
 export const DATASETS = [
   // ── v3 hydrography ──────────────────────────────────────────────────────
-  hydro("streams", "Stream centerlines", "streams", "LineString",
-    "One line per river reach with its topology, length, stream order, routing parameters and the riverIndex that keys every other dataset.",
+  hydro("streams", "Stream centerlines", "streams", "MultiLineString",
+    "One line per river reach with its topology, length, stream order, contributing area and the riverIndex that keys every other dataset. First-order streams are not modeled in v3, so stream order starts at 2.",
     {
       columns: [
-        ["riverId", "int32", "Unique reach identifier, the TDX-Hydro LINKNO."],
+        ["riverId", "int32", "Unique reach identifier. Not the TDX-Hydro LINKNO: hydrography/global/tdxhydro_to_v3_id_map.parquet maps one to the other."],
         ["nextRiverId", "int32", "riverId of the next reach downstream, or -1 at an outlet."],
         ["outletRiverId", "int32", "riverId of the terminal reach the watershed drains to."],
         ["riverIndex", "int32", "Position on the topological axis every Zarr store shares."],
         ["upstreamCount", "int32", "Reaches upstream; everything upstream is the contiguous run riverIndex − upstreamCount … riverIndex."],
-        ["strahlerOrder", "int32", "Strahler stream order."],
+        ["strahlerOrder", "int32", "Strahler stream order, 2 to 10."],
         ["shreveOrder", "int32", "Shreve stream magnitude."],
-        ["USContArea", "float", "Contributing area at the upstream end, m²."],
-        ["DSContArea", "float", "Contributing area at the downstream end, m²."],
-        ["areaM2", "float", "Area of the reach's own catchment, m²."],
-        ["Length", "float", "Reach length, m."],
-        ["TDXHydroRegion", "int", "HydroBASINS level 2 region the reach belongs to."],
-        ["musk_k", "float", "Muskingum k routing parameter."],
-        ["musk_x", "float", "Muskingum x routing parameter."],
-        ["velocity_factor", "float", "Velocity scaling used to derive musk_k."],
-        ["geometry", "LineString", "Reach centerline."]
+        ["USContArea", "double", "Contributing area at the upstream end, m²."],
+        ["DSContArea", "double", "Contributing area at the downstream end, m²."],
+        ["areaM2", "double", "Area of the reach's own catchment, m²."],
+        ["Length", "double", "Reach length, m."],
+        ["TDXHydroRegion", "string", "TDX-Hydro region (a HydroBASINS level 2 basin id) the reach belongs to."],
+        ["koppenClass", "string", "Köppen climate class at the reach, e.g. BWh."],
+        ["country", "string", "Country the reach is in."],
+        ["geometry", "MultiLineString", "Reach centerline."],
+        ["bbox", "struct", "The geometry's bounding box (xmin, ymin, xmax, ymax), for filtering by area."]
       ]
     }),
-  hydro("catchments", "Catchment boundaries", "catchments", "Polygon",
+  hydro("catchments", "Catchment boundaries", "catchments", "MultiPolygon",
     "The land area draining directly to each reach, one polygon per riverId.",
     {
       columns: [
         ["riverId", "int32", "The reach the catchment drains to."],
         ["riverIndex", "int32", "Position on the topological axis."],
-        ["geometry", "Polygon", "Catchment boundary."]
+        ["geometry", "MultiPolygon", "Catchment boundary."],
+        ["bbox", "struct", "The geometry's bounding box (xmin, ymin, xmax, ymax), for filtering by area."]
       ]
     }),
   hydro("confluences", "Confluence points", "confluences", "Point",

@@ -298,6 +298,10 @@ function Sidebar({dataset: d}) {
   const created = dates?.created ?? d.created;
   const updated = dates?.updated ?? d.updated;
   const changelog = dates?.changelog ?? d.changelog ?? [];
+  // Until each product publishes its sentinel json the catalog's dates and changelogs are made up,
+  // so they are not shown as if they were real.
+  const placeholder = dates?.placeholder ?? true;
+  const notYet = <span class="muted">Not available yet</span>;
   const where = d.kind === "archive" ? `${d.archiveRoot}/${d.archivePath}`
     : d.kind === "external" ? `${S3_V3_ROOT}/${d.path}`
       : d.kind === "hydrography" ? `${toS3(hydrographyBase())}/`
@@ -310,8 +314,8 @@ function Sidebar({dataset: d}) {
       <div class="side-card">
         <h4>Dataset</h4>
         <dl>
-          <dt>Last updated</dt><dd>{fmtDate(updated)}</dd>
-          <dt>Created</dt><dd>{fmtDate(created)}</dd>
+          <dt>Last updated</dt><dd>{placeholder ? notYet : fmtDate(updated)}</dd>
+          <dt>Created</dt><dd>{placeholder ? notYet : fmtDate(created)}</dd>
           <dt>Model version</dt><dd>{versionById(d.version).title}</dd>
           <dt>Update frequency</dt><dd>{d.updateFrequency}</dd>
           <dt>Provider</dt><dd>{d.provider}</dd>
@@ -336,7 +340,8 @@ function Sidebar({dataset: d}) {
       </div>
       <div class="side-card">
         <h4>Changelog</h4>
-        <ol class="changelog">
+        {placeholder ? <p class="small muted">No changelog has been published for this dataset yet.</p> : null}
+        <ol class="changelog" hidden={placeholder}>
           {changelog.map(c => (
             <li key={c.date + c.version}>
               <div class="row between"><strong>{c.version}</strong><span class="muted">{fmtDate(c.date)}</span></div>
