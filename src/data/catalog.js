@@ -2,6 +2,12 @@
  * Everything the store offers, as data. The pages are all drawn from this: the version cards on the
  * home page, the category listings, and each dataset's overview, download form and sidebar.
  *
+ * `wholeGlobe: true` offers "Entire globe" as an area of interest. Only datasets where a global
+ * request fits in the browser and reads in reasonable time have it (measured Dec 2026): the
+ * confluences (~90 MB), return periods (~200 MB per fit, 12 s), and the yearly stores (one year
+ * ~100 MB, 50 s). The daily, hourly and monthly stores are chunked one river at a time, so even one
+ * global day would read ~200 GB in ~4.8 million requests.
+ *
  * A dataset's `kind` decides which download form it gets:
  *   hydrography   GeoParquet, published whole per region and subset by riverIndex
  *   timeseries    a Zarr store on (time, riverId), subset by time range and riverIndex
@@ -178,6 +184,7 @@ export const DATASETS = [
     {
       // No riverIndex column: a subset is matched on the riverIds of the selected reaches instead.
       joinOn: "riverId",
+      wholeGlobe: true,
       columns: [
         ["riverId", "int32", "The reach flowing out of the confluence."],
         ["upstream_ids", "string", "Comma separated riverIds of the reaches meeting at the confluence."],
@@ -206,11 +213,12 @@ export const DATASETS = [
   retro("retrospective-monthly", "Monthly discharge", "Calendar month mean discharge on every reach.",
     {resolution: "monthly", stepHours: 730.5, temporalResolution: "1 month", updateFrequency: "Monthly on the 5th"}),
   retro("retrospective-yearly", "Yearly discharge", "Calendar year mean discharge on every reach.",
-    {resolution: "yearly", stepHours: 8766, temporalResolution: "1 year", updateFrequency: "Yearly on January 5"}),
+    {resolution: "yearly", stepHours: 8766, temporalResolution: "1 year", updateFrequency: "Yearly on January 5", wholeGlobe: true}),
   retro("return-periods", "Return periods", "Discharge at the 1.5, 2, 5, 10, 25, 50 and 100 year recurrence intervals from four distributions, each fit to both the hourly and daily annual maximums.",
     {
       kind: "static",
       store: "return-periods",
+      wholeGlobe: true,
       temporalCoverage: "Fit to the full retrospective record",
       temporalResolution: "None",
       updateFrequency: "With each model version",
@@ -236,6 +244,7 @@ export const DATASETS = [
   retro("annual-maximums-hourly", "Annual maximums (hourly)", "The largest hourly discharge of each year on every reach — the series the hourly return period fits are made from.",
     {
       store: "maximums",
+      wholeGlobe: true,
       variable: "hourly",
       stepHours: 8766,
       temporalResolution: "1 year",
@@ -245,6 +254,7 @@ export const DATASETS = [
   retro("annual-maximums-daily", "Annual maximums (daily)", "The largest daily mean discharge of each year on every reach — the series the daily return period fits are made from.",
     {
       store: "maximums",
+      wholeGlobe: true,
       variable: "daily",
       stepHours: 8766,
       temporalResolution: "1 year",

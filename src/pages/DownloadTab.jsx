@@ -171,12 +171,13 @@ function DownloadForm({dataset: d}) {
       <section class="form-card">
         <h3><span class="num">{num()}</span>Area of interest</h3>
         <div class="seg modes" role="radiogroup" aria-label="Selection method">
-          {MODES.map(m => (
+          {MODES.filter(m => m.id !== "global" || d.wholeGlobe).map(m => (
             <button key={m.id} type="button" role="radio" data-mode={m.id}
                     class={`btn seg-btn ${sel.mode === m.id ? "on" : ""}`} aria-checked={sel.mode === m.id}
                     onClick={() => selection.setMode(m.id)}>{m.label}</button>
           ))}
         </div>
+        <p class="small muted mode-help" id="mode-help">{MODES.find(m => m.id === sel.mode).help}</p>
         <div class="aoi">
           <div class="aoi-map" id="aoi-map" ref={mapEl}/>
           <div class="aoi-side">
@@ -262,10 +263,20 @@ function DownloadForm({dataset: d}) {
             </div>
           )}
         </div>
+        {bad.has("size") ? (
+          <div class="notice" id="size-notice">
+            <Icon name="terminal"/>
+            <span>
+              This is more than the browser can put together ({MAX_BROWSER_MB} MB at most).
+              {d.kind === "timeseries" ? " Choose a smaller area or a shorter time range, " : " Choose a smaller area, "}
+              or use the commands under <a href="#sec-cli">Download it yourself</a>.
+            </span>
+          </div>
+        ) : null}
         {error ? <p class="error-line" id="run-error">{error}</p> : null}
       </section>
 
-      <section class="form-card">
+      <section class="form-card" id="sec-cli">
         <h3><span class="num">{num()}</span>Download it yourself</h3>
         <div class="seg cli-tabs" role="tablist">
           {CLI_TABS.map(([id, label]) => (

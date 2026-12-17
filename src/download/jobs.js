@@ -10,8 +10,11 @@ import {saveBlob} from "./save.js";
  * how to run it in the browser, and how to fetch the same thing with a command line tool.
  */
 
-// Rough GeoParquet bytes per row, for the size estimate before anything is read.
-const BYTES_PER_FEATURE = {streams: 450, catchments: 2600, confluences: 90, lakes: 3000};
+// GeoParquet bytes the browser writes per selected reach, for the size estimate before anything is
+// read. Measured on hydrographyWorker.js output for 3,000 reaches in each of 8 regions (Dec 2026):
+// streams 1,993-2,434, catchments 2,582-5,185, confluences 17-18 (no point above a headwater).
+// Lakes are not published yet, so theirs is a guess.
+const BYTES_PER_FEATURE = {streams: 2300, catchments: 3500, confluences: 18, lakes: 3000};
 
 export const RETURN_PERIOD_VARIABLES = (form) => [
   ...form.distributions.flatMap(dist => form.series.map(s => `${dist}_${s}`)),
@@ -57,6 +60,8 @@ export function buildRequest(d, form, sel, axis) {
     const perStep = d.kind === "forecast" ? (form.product === "ensemble" ? d.members : 12) : 1;
     bytes = reaches * T * perStep * 4;
   }
+  // Every Zarr subset also carries riverId and riverIndex, an int32 each per river.
+  if (d.kind !== "hydrography") bytes += reaches * 8;
   const problems = [];
   if (sel.empty) problems.push("area");
   if (d.kind === "timeseries" && !(form.start && form.end && form.start <= form.end)) problems.push("time");
@@ -329,6 +334,51 @@ for (const [lo, hi] of runs) {
 }`;
 }
 
+/**
+ * Python that reads the same rows the browser would: one filtered read per region in the selection.
+ * The confluences have no riverIndex, so their reaches' riverIds are looked up in the streams file.
+ */
+function hydrographyPython(req) {
+  const d = req.dataset;
+  const layer = d.layer;
+  const s3 = region => toS3(regionFile(d, region));
+  if (req.mode === "global" || !req.regions.length) {
+    const glob = s3("*").replace(/^s3:\/\//, "");
+    return `import geopandas as gpd
+import pandas as pd
+import s3fs
+
+# Every region file: ${layer} for the whole globe. Large; s5cmd or the AWS CLI copy the same files faster.
+files = s3fs.S3FileSystem(anon=True).glob("${glob}")
+gdf = pd.concat([gpd.read_parquet(f"s3://{f}", storage_options={"anon": True}) for f in files], ignore_index=True)
+gdf.to_parquet("${layer}_global.geo.parquet")`;
+  }
+  const ranges = region => req.spans.filter(x => x.region === region)
+    .map(x => `[("riverIndex", ">=", ${x.lo}), ("riverIndex", "<=", ${x.hi})]`).join(", ");
+  const byRegion = req.regions.map(r => `    ("${r}", [${ranges(r)}]),`).join("\n");
+  // Python f-string paths with {region} where the region id goes.
+  const pyPath = url => url.replaceAll("REGION", "{region}");
+  const streams = pyPath(toS3(regionFile({layer: "streams"}, "REGION")));
+  const file = pyPath(s3("REGION"));
+  const read = d.joinOn === "riverId"
+    ? `    ids = pd.read_parquet(f"${streams}", columns=["riverId"], filters=ranges, storage_options=anon)["riverId"]
+    parts.append(gpd.read_parquet(f"${file}", filters=[("riverId", "in", ids.tolist())], storage_options=anon))`
+    : `    parts.append(gpd.read_parquet(f"${file}", filters=ranges, storage_options=anon))`;
+  return `import geopandas as gpd
+import pandas as pd
+
+anon = {"anon": True}
+# (region, riverIndex ranges) for each region in the selection
+selection = [
+${byRegion}
+]
+parts = []
+for region, ranges in selection:
+${read}
+gdf = pd.concat(parts, ignore_index=True)
+gdf.to_parquet("${layer}_subset.geo.parquet")`;
+}
+
 export function cliCommands(req) {
   const d = req.dataset;
   if (d.kind === "hydrography") {
@@ -341,19 +391,7 @@ export function cliCommands(req) {
     const aws = regions
       ? regions.map(r => `aws s3 cp --no-sign-request ${toS3(regionFile(d, r))} ./${layer}/`).join("\n")
       : `aws s3 cp --no-sign-request --recursive ${base}/ ./${layer}/ \\\n  --exclude "*" --include "*/${layer}_*.geo.parquet"`;
-    const spans = req.mode === "global" ? [] : req.spans;
-    const filter = d.joinOn === "riverId" ? "" : spans.length
-      ? `,\n    filters=[${spans.map(s => `[("riverIndex", ">=", ${s.lo}), ("riverIndex", "<=", ${s.hi})]`).join(",\n             ")}]`
-      : "";
-    const region = regions?.[0] ?? "1020000010";
-    const py = `import geopandas as gpd
-
-gdf = gpd.read_parquet(
-    "${toS3(regionFile(d, region))}",
-    storage_options={"anon": True}${filter},
-)
-gdf.to_parquet("${layer}_subset.geo.parquet")`;
-    return {s5cmd: s5, awscli: aws, python: py};
+    return {s5cmd: s5, awscli: aws, python: hydrographyPython(req)};
   }
 
   const store = toS3(storeUrl(d, {date: req.form.date || "2026-01-01"}));
