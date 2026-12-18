@@ -342,6 +342,8 @@ function hydrographyPython(req) {
   const d = req.dataset;
   const layer = d.layer;
   const s3 = region => toS3(regionFile(d, region));
+  // geopandas reads a bbox covering as metadata, not a column, and only writes it back when asked.
+  const covering = d.columns?.some(([name]) => name === "bbox") ? ", write_covering_bbox=True" : "";
   if (req.mode === "global" || !req.regions.length) {
     const glob = s3("*").replace(/^s3:\/\//, "");
     return `import geopandas as gpd
@@ -351,7 +353,7 @@ import s3fs
 # Every region file: ${layer} for the whole globe. Large; s5cmd or the AWS CLI copy the same files faster.
 files = s3fs.S3FileSystem(anon=True).glob("${glob}")
 gdf = pd.concat([gpd.read_parquet(f"s3://{f}", storage_options={"anon": True}) for f in files], ignore_index=True)
-gdf.to_parquet("${layer}_global.geo.parquet")`;
+gdf.to_parquet("${layer}_global.geo.parquet"${covering})`;
   }
   const ranges = region => req.spans.filter(x => x.region === region)
     .map(x => `[("riverIndex", ">=", ${x.lo}), ("riverIndex", "<=", ${x.hi})]`).join(", ");
@@ -376,7 +378,7 @@ parts = []
 for region, ranges in selection:
 ${read}
 gdf = pd.concat(parts, ignore_index=True)
-gdf.to_parquet("${layer}_subset.geo.parquet")`;
+gdf.to_parquet("${layer}_subset.geo.parquet"${covering})`;
 }
 
 export function cliCommands(req) {

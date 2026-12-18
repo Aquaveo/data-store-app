@@ -51,7 +51,7 @@ export function Dataset({version: v, product: id, tab}) {
           </div>
           <div class="chips">
             {d.formats.map(f => <span class="chip" key={f}>{f}</span>)}
-            <span class="chip"><Icon name="clock"/>{d.temporalResolution}</span>
+            {d.temporalResolution === "None" ? null : <span class="chip"><Icon name="clock"/>{d.temporalResolution}</span>}
             <span class="chip"><Icon name="globe"/>{d.spatialCoverage}</span>
             {d.kind === "archive" ? <span class="badge">Archive</span> : null}
             {d.preview ? <span class="badge warn">Preview</span> : null}
@@ -96,7 +96,6 @@ function Overview({dataset: d}) {
   return (
     <>
       <h2 class="section-title">Description</h2>
-      <p>{d.summary}</p>
       <Narrative dataset={d}/>
       <table class="facts">
         <tbody>{rows.map(([k, val]) => <tr key={k}><th>{k}</th><td>{val}</td></tr>)}</tbody>
@@ -139,7 +138,7 @@ function Overview({dataset: d}) {
 function Narrative({dataset: d}) {
   switch (d.kind) {
     case "hydrography":
-      return <p>The network is published whole for each HydroBASINS level 2 region as one GeoParquet file, sorted on <code>riverIndex</code>.
+      return <p>The network is published as one GeoParquet file for each of the 47 TDX-Hydro regions (HydroBASINS level 2 basins), sorted on <code>riverIndex</code>.
         Every reach upstream of a reach is a contiguous run of <code>riverIndex</code>, so a watershed or a stretch of river between two
         points is one or a few ranges of rows.</p>;
     case "timeseries":
