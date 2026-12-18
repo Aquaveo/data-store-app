@@ -19,9 +19,10 @@ npm run build      # dist/, built with --base=/rfs-data-store/
 npm run smoke      # headless click-through, signed out (no downloads), needs `npm run dev` running
 ```
 
-By default the app reads the v3 bucket, `s3://river-forecast-system-v3`, through the CDN that
-`riverforecastsystem` (0.10.0) defaults to. To read a local copy of the v3 tree instead, symlink it
-and point the app at it:
+By default the app reads the v3 bucket, `s3://river-forecast-system-v3`, over the S3 API at
+`https://river-forecast-system-v3.s3.amazonaws.com`. Only the streams map tiles go through the CDN that
+`riverforecastsystem` (0.10.0) defaults to, since map libraries need plain https tile urls. To read a
+local copy of the v3 tree instead, symlink it and point the app at it:
 
 ```bash
 ln -s /path/to/v3-data ./data
